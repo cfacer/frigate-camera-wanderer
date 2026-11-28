@@ -1,0 +1,55 @@
+# End-to-end test: two "sites", one camera that moves between them,
+# and a stand-in for Frigate that only sits on the private VIP network.
+name: cw-e2e
+
+x-py: &py
+  image: frigate-camera-wanderer:dev
+  entrypoint: ["python3", "-u"]
+  volumes: ["./:/e2e:ro"]
+
+services:
+  wanderer:
+    image: frigate-camera-wanderer:dev
+    command: ["-c", "/config/frigate-camera-wanderer.yaml", "--watch-interval", "1s"]
+    volumes: ["${CW_CONFIG_DIR:?set by run.sh}:/config:ro"]
+    cap_add: [NET_ADMIN]
+    sysctls:
+      net.ipv4.ip_forward: "1"
+    networks:
+      camnet: {ipv4_address: 10.250.0.2}
+      site_a: {}
+      site_b: {}
+
+  cam_site_a:
+    <<: *py
+    command: ["/e2e/fake_camera.py"]
+    environment: {SITE: site_a}
+    networks: {site_a: {ipv4_address: 10.91.1.7}}
+
+  cam_site_b:
+    <<: *py
+    command: ["/e2e/fake_camera.py"]
+    environment: {SITE: site_b}
+    networks: {site_b: {ipv4_address: 10.91.2.7}}
+    profiles: [manual]
+
+  frigate:
+    <<: *py
+    entrypoint: ["sleep", "infinity"]
+    networks: [camnet]
+
+  outsider:
+    <<: *py
+    entrypoint: ["sleep", "infinity"]
+    networks: [site_a]
+
+networks:
+  camnet:
+    # Created by run.sh with scripts/create-camnet.sh, the same way as in a
+    # real deployment, so the isolation checks below test the script too.
+    name: ${CW_CAMNET:?set by run.sh}
+    external: true
+  site_a:
+    ipam: {config: [{subnet: 10.91.1.0/24}]}
+  site_b:
+    ipam: {config: [{subnet: 10.91.2.0/24}]}

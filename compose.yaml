@@ -1,0 +1,32 @@
+# Runs frigate-camera-wanderer as its own stack, next to Frigate. The service
+# block below can also be pasted into Frigate's own compose file (see README).
+#
+# `camnet` is created outside Compose, by scripts/create-camnet.sh, so it
+# outlives either stack and can be shared by Frigate and this service.
+# Frigate joins it too and points its go2rtc streams and ONVIF settings at
+# the cameras' VIPs.
+name: frigate-camera-wanderer
+
+services:
+  frigate-camera-wanderer:
+    build: .
+    image: frigate-camera-wanderer:latest
+    restart: unless-stopped
+    volumes:
+      # Mount the directory, not the file: a single-file bind mount keeps
+      # pointing at the old file when an editor saves by replacing it, and
+      # edits would never reach the container's live reload.
+      - ./config:/config:ro
+    # NET_ADMIN applies only to this container's own network namespace:
+    # it manages the VIP addresses and NAT rules there, never the host's.
+    cap_add: [NET_ADMIN]
+    sysctls:
+      net.ipv4.ip_forward: "1"
+    networks:
+      camnet:
+        ipv4_address: 10.250.0.2   # in the containers range (.1-.127), clear of the VIPs
+      default: {}   # any ordinary bridge: the route out to the camera networks
+
+networks:
+  camnet:
+    external: true   # created by scripts/create-camnet.sh

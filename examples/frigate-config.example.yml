@@ -1,0 +1,54 @@
+# Frigate config excerpt showing cameras addressed by frigate-camera-wanderer VIPs.
+# Only the camera addresses change: go2rtc sources and ONVIF hosts use the
+# VIP, and Frigate's own inputs keep reading the local go2rtc restream.
+
+cameras:
+  front_door:              # doesn't move: keep its real address
+    ffmpeg:
+      inputs:
+        - path: rtsp://127.0.0.1:8554/front_door
+          input_args: preset-rtsp-restream
+          roles: [record]
+        - path: rtsp://127.0.0.1:8554/front_door_sub
+          input_args: preset-rtsp-restream
+          roles: [detect]
+
+  kitchen:                 # Amcrest IP4M-1041B, moves between sites
+    ffmpeg:
+      inputs:
+        - path: rtsp://127.0.0.1:8554/kitchen
+          input_args: preset-rtsp-restream
+          roles: [record, detect]
+    onvif:
+      host: 10.250.0.208   # VIP, follows the camera
+      port: 80
+      user: '{FRIGATE_RTSP_USER}'
+      password: '{FRIGATE_RTSP_PASSWORD}'
+
+  living_room:             # Reolink E1 Pro, moves between sites
+    ffmpeg:
+      inputs:
+        - path: rtsp://127.0.0.1:8554/living_room
+          input_args: preset-rtsp-restream
+          roles: [record]
+        - path: rtsp://127.0.0.1:8554/living_room_sub
+          input_args: preset-rtsp-restream
+          roles: [detect]
+    onvif:
+      host: 10.250.0.207   # VIP, follows the camera
+      port: 8000           # Reolink's default ONVIF port; use what your camera has
+      user: '{FRIGATE_RTSP_USER}'
+      password: '{FRIGATE_RTSP_PASSWORD}'
+
+go2rtc:
+  streams:
+    front_door:
+      - rtsp://{FRIGATE_RTSP_USER}:{FRIGATE_RTSP_PASSWORD}@192.168.10.5:554/cam/realmonitor?channel=1&subtype=0#backchannel=0
+    front_door_sub:
+      - rtsp://{FRIGATE_RTSP_USER}:{FRIGATE_RTSP_PASSWORD}@192.168.10.5:554/cam/realmonitor?channel=1&subtype=1#backchannel=0
+    kitchen:
+      - rtsp://{FRIGATE_RTSP_USER}:{FRIGATE_RTSP_PASSWORD}@10.250.0.208:554/cam/realmonitor?channel=1&subtype=0
+    living_room:
+      - rtsp://{FRIGATE_RTSP_USER}:{FRIGATE_RTSP_PASSWORD}@10.250.0.207:554/Preview_01_main
+    living_room_sub:
+      - rtsp://{FRIGATE_RTSP_USER}:{FRIGATE_RTSP_PASSWORD}@10.250.0.207:554/Preview_01_sub

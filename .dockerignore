@@ -1,0 +1,6 @@
+.git
+.venv
+tests
+e2e
+config.yml
+**/__pycache__

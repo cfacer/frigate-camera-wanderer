@@ -1,0 +1,28 @@
+# frigate-camera-wanderer configuration (example).
+# Copy to config/frigate-camera-wanderer.yaml and edit. The real file is git-ignored.
+# Edits are picked up while running (checked every 5s); no restart needed,
+# except for vip_network changes.
+
+# Private Docker-only network that holds the virtual IPs. Must match the
+# `camnet` network in compose.yaml. Docker hands out container addresses from
+# the lower half (ip_range 10.250.0.0/25), so keep VIPs in .128-.254.
+vip_network: 10.250.0.0/24
+
+polling:
+  healthy_interval: 1h     # re-check a camera that is reachable
+  searching_interval: 5m   # re-scan all candidates while a camera is missing
+  timeout: 3s              # per-probe connect/response timeout
+
+cameras:
+  kitchen:                 # e.g. Amcrest IP4M-1041B
+    vip: 10.250.0.208
+    candidates:            # checked in this order
+      - 192.168.10.8       # home
+      - 192.168.20.8       # cabin
+  living_room:             # e.g. Reolink E1 Pro
+    vip: 10.250.0.207
+    candidates:
+      - 192.168.10.7
+      - 192.168.20.7
+    # probe_port: 554      # RTSP port used to detect the camera (default 554)
+    # rtsp_check: true     # require an RTSP reply, not just an open port

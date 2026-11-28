@@ -1,0 +1,9 @@
+vip_network: 10.250.0.0/24
+polling:
+  healthy_interval: 4s
+  searching_interval: 2s
+  timeout: 1s
+cameras:
+  driveway:
+    vip: 10.250.0.207
+    candidates: [10.91.1.7, 10.91.2.7]

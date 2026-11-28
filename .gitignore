@@ -1,0 +1,12 @@
+# Real Frigate config: never commit (contains internal addressing)
+/config.yml
+/frigate-camera-wanderer.yaml
+/config/
+
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+dist/
+build/
