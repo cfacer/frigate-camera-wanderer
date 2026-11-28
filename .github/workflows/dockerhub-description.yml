@@ -3,11 +3,9 @@
 # Runs when that file (or this workflow) changes on main, or by hand from the
 # Actions tab. The short description comes from the GitHub repo description.
 #
-# Needs: repository variable DOCKERHUB_USERNAME and secret
-# DOCKERHUB_DESCRIPTION_TOKEN, a Docker Hub access token with
-# Read, Write, Delete scope (Docker Hub requires that to edit the page).
-# It's kept separate from DOCKERHUB_TOKEN so the token used for every image
-# push needs only Read & Write.
+# Needs: repository variable DOCKERHUB_USERNAME and secret DOCKERHUB_TOKEN.
+# Editing the page needs the token to have Read, Write, Delete scope, not
+# just the Read & Write that pushing images needs.
 name: Docker Hub description
 
 on:
@@ -29,7 +27,7 @@ jobs:
       - uses: peter-evans/dockerhub-description@v5
         with:
           username: ${{ vars.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_DESCRIPTION_TOKEN }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
           repository: ${{ vars.DOCKERHUB_USERNAME }}/frigate-camera-wanderer
           short-description: ${{ github.event.repository.description }}
           readme-filepath: ./docs/dockerhub.md

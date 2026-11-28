@@ -4,7 +4,8 @@
 #   push to main      -> test + build + push  cfacer/frigate-camera-wanderer:latest  (and :sha-abc1234)
 #   push tag v1.2.3   -> test + build + push  :1.2.3  :1.2  :1
 #
-# Needs: repository variable DOCKERHUB_USERNAME and secret DOCKERHUB_TOKEN.
+# Needs: repository variable DOCKERHUB_USERNAME and secret DOCKERHUB_TOKEN
+# (Read, Write, Delete scope; Delete is for the Docker Hub description workflow).
 name: CI
 
 on:
