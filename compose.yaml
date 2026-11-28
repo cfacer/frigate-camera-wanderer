@@ -9,8 +9,10 @@ name: frigate-camera-wanderer
 
 services:
   frigate-camera-wanderer:
-    build: .
-    image: frigate-camera-wanderer:latest
+    image: cfacer/frigate-camera-wanderer:latest
+    # To run a local build of this checkout instead of the published image,
+    # uncomment this and use `docker compose up -d --build`:
+    # build: .
     restart: unless-stopped
     volumes:
       # Mount the directory, not the file: a single-file bind mount keeps

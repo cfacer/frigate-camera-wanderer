@@ -64,23 +64,27 @@ change or restart.
 
 ## Setup
 
-All of this happens on the Frigate host.
+All of this happens on the Frigate host. The steps add
+frigate-camera-wanderer to Frigate's own `docker-compose.yml`, using the
+published image
+[`cfacer/frigate-camera-wanderer`](https://hub.docker.com/r/cfacer/frigate-camera-wanderer)
+(for `amd64` and `arm64`). You don't need to clone this repo. To run it as a
+separate stack instead, see [Running it as its own stack](#running-it-as-its-own-stack).
 
-### 1. Get the code
+### 1. Write the config
+
+In the directory that holds Frigate's `docker-compose.yml`, make a directory
+for frigate-camera-wanderer's config and download the example into it:
 
 ```sh
-git clone <this repo URL> frigate-camera-wanderer
-cd frigate-camera-wanderer
+cd /path/to/frigate
+mkdir -p frigate-camera-wanderer
+curl -fsSL -o frigate-camera-wanderer/frigate-camera-wanderer.yaml \
+  https://raw.githubusercontent.com/cfacer/frigate-camera-wanderer/main/frigate-camera-wanderer.example.yaml
 ```
 
-### 2. Write the config
-
-```sh
-mkdir -p config
-cp frigate-camera-wanderer.example.yaml config/frigate-camera-wanderer.yaml
-```
-
-Edit `config/frigate-camera-wanderer.yaml`. For each camera that moves, list:
+Edit `frigate-camera-wanderer/frigate-camera-wanderer.yaml`. For each camera
+that moves, list:
 
 - a **VIP** from the top half of the VIP network: `10.250.0.128` to
   `10.250.0.254`. The bottom half belongs to Docker. See
@@ -102,69 +106,83 @@ cameras:
 Validate it before starting:
 
 ```sh
-docker compose build
-docker run --rm -v "$PWD/config:/config:ro" frigate-camera-wanderer:latest --check-config
+docker run --rm -v "$PWD/frigate-camera-wanderer:/config:ro" \
+  cfacer/frigate-camera-wanderer:latest --check-config
 # config OK: 1 camera(s) on 10.250.0.0/24
 ```
 
-`config/` is git-ignored, so your real addresses stay out of the repo.
-
-### 3. Create the `camnet` network
+### 2. Create the `camnet` network
 
 ```sh
-scripts/create-camnet.sh
-# created network camnet (10.250.0.0/24, containers from 10.250.0.0/25)
+docker network create --driver bridge --internal \
+  --subnet 10.250.0.0/24 --ip-range 10.250.0.0/25 \
+  --opt com.docker.network.bridge.inhibit_ipv4=true \
+  camnet
 ```
 
 This creates `camnet` as an internal bridge with no address for the host, and
 gives Docker the lower half of the subnet for container addresses, keeping the
-upper half for VIPs. It's safe to re-run. If `camnet` already exists with
-different settings, the script stops and shows what differs.
+upper half for VIPs. It's created once, outside Compose, so it doesn't belong
+to any one stack.
 
-To use a different subnet, see
+If you've cloned this repo, `scripts/create-camnet.sh` does the same thing and
+is safe to re-run: if `camnet` already exists with different settings, it
+stops and shows what differs. To use a different subnet, see
 [Changing the VIP network](#changing-the-vip-network).
 
-### 4. Start frigate-camera-wanderer
+### 3. Add it to Frigate's compose file
 
-Run it either as its own stack or as a service in Frigate's compose file.
-Either way it needs `camnet` from step 3 to exist first.
-
-**Option A: its own stack.** From this directory:
-
-```sh
-docker compose up -d --build
-docker compose logs -f
-```
-
-**Option B: inside Frigate's compose file.** Add this service to Frigate's
-`docker-compose.yml`, changing `/path/to/frigate-camera-wanderer` to where
-you cloned this repo. Add `camnet` to Frigate's service too, as in
-[step 5](#5-attach-frigate-to-camnet).
+Add the `frigate-camera-wanderer` service, `camnet` on the Frigate service,
+and `camnet` under the top-level `networks:` key:
 
 ```yaml
 services:
+  frigate:
+    # ...your existing Frigate settings stay as they are, plus:
+    networks:
+      - default        # keep Frigate's existing network(s): list them all here
+      - camnet
+
   frigate-camera-wanderer:
-    build: /path/to/frigate-camera-wanderer
-    image: frigate-camera-wanderer:latest
+    image: cfacer/frigate-camera-wanderer:latest
     restart: unless-stopped
     volumes:
-      - /path/to/frigate-camera-wanderer/config:/config:ro   # the directory, not the file
+      # Mount the directory, not the file, so live reload sees your edits.
+      - ./frigate-camera-wanderer:/config:ro
+    # NET_ADMIN applies only to this container's own network namespace:
+    # it manages the VIP addresses and NAT rules there, never the host's.
     cap_add: [NET_ADMIN]
     sysctls:
       net.ipv4.ip_forward: "1"
     networks:
       camnet:
-        ipv4_address: 10.250.0.2
-      default: {}   # Frigate's stack network: the route out to the cameras
+        ipv4_address: 10.250.0.2   # in the containers range (.1-.127), clear of the VIPs
+      default: {}                  # the route out to the camera networks
 
 networks:
   camnet:
-    external: true
+    external: true   # created in step 2
 ```
 
-If Frigate's stack doesn't use `default`, put whichever ordinary bridge
-network it does use in its place. Then run `docker compose up -d --build`
-in Frigate's directory, and `docker compose logs -f frigate-camera-wanderer`.
+A few things to check while you edit:
+
+- If Frigate's service had no `networks:` key before, it was on `default`.
+  Keep it, or Frigate loses its normal connectivity (web UI, MQTT, and so on).
+  If it already lists networks, keep those and add `camnet`.
+- If the file already has a top-level `networks:` key, add `camnet` to it
+  rather than adding a second one.
+- If Frigate's stack doesn't use `default`, use whichever ordinary bridge
+  network it does use for frigate-camera-wanderer too.
+
+Then, in Frigate's directory:
+
+```sh
+docker compose up -d
+docker compose logs -f frigate-camera-wanderer
+```
+
+Use `docker compose up -d`, not `docker restart`: a restart does **not**
+attach Frigate to a new network.
 
 You should see each VIP claimed and each camera found:
 
@@ -174,30 +192,7 @@ INFO    living_room: VIP 10.250.0.207, candidates 192.168.10.7, 192.168.20.7
 INFO    living_room: found at 192.168.10.7, VIP 10.250.0.207 now points there
 ```
 
-### 5. Attach Frigate to `camnet`
-
-In Frigate's compose file, add `camnet` to the Frigate service and declare it
-as external:
-
-```yaml
-services:
-  frigate:
-    networks:
-      - default        # keep Frigate's existing network(s): list them all here
-      - camnet
-networks:
-  camnet:
-    external: true
-```
-
-If Frigate's service had no `networks:` key before, it was on `default`. Keep
-it, or Frigate loses its normal connectivity (web UI, MQTT, and so on). If it
-already lists networks, keep those and add `camnet`.
-
-Apply with `docker compose up -d` in Frigate's directory. A plain
-`docker restart` does **not** attach a new network.
-
-### 6. Point Frigate at the VIPs
+### 4. Point Frigate at the VIPs
 
 In Frigate's config, replace each wandering camera's real IP with its VIP:
 
@@ -226,7 +221,7 @@ See [examples/frigate-config.example.yml](examples/frigate-config.example.yml)
 for a fuller example. Restart Frigate once. Later moves need no further
 changes.
 
-### 7. Check it end to end
+### 5. Check it end to end
 
 ```sh
 # frigate-camera-wanderer found the camera and has a rule for it
@@ -234,17 +229,45 @@ docker compose logs frigate-camera-wanderer | grep found
 docker compose exec frigate-camera-wanderer nft list table ip frigate_camera_wanderer
 
 # Frigate can reach the camera's RTSP port through the VIP
-docker exec frigate bash -c 'timeout 3 bash -c "</dev/tcp/10.250.0.207/554" && echo OK' 
+docker exec frigate bash -c 'timeout 3 bash -c "</dev/tcp/10.250.0.207/554" && echo OK'
 ```
 
 Then check the stream is live in Frigate's UI.
 
 ### Upgrading
 
+In Frigate's directory:
+
 ```sh
-git pull
-docker compose up -d --build   # here for option A; in Frigate's directory for option B
+docker compose pull frigate-camera-wanderer
+docker compose up -d frigate-camera-wanderer
 ```
+
+`latest` always follows the newest code on `main`. Each release is also
+published as `1.2.3`, `1.2` and `1`; set one of those as the image tag to
+upgrade on your own schedule. See the
+[tags on Docker Hub](https://hub.docker.com/r/cfacer/frigate-camera-wanderer/tags).
+
+### Running it as its own stack
+
+Instead of step 3, you can run frigate-camera-wanderer from a clone of this
+repo, as a stack next to Frigate. Frigate still needs to join `camnet`: make
+the `frigate:` and top-level `networks:` changes from step 3 in Frigate's
+compose file.
+
+```sh
+git clone https://github.com/cfacer/frigate-camera-wanderer.git
+cd frigate-camera-wanderer
+mkdir -p config
+cp frigate-camera-wanderer.example.yaml config/frigate-camera-wanderer.yaml
+# edit config/frigate-camera-wanderer.yaml as in step 1
+scripts/create-camnet.sh
+docker compose up -d
+docker compose logs -f
+```
+
+`config/` is git-ignored, so your real addresses stay out of the repo. To
+upgrade, run `git pull`, `docker compose pull` and `docker compose up -d`.
 
 ## Configuration
 
@@ -349,7 +372,7 @@ streams from other cameras aren't interrupted.
 Remember to update Frigate's config too when you change a VIP or add a camera.
 
 Live reload relies on the compose file mounting the **directory**
-(`./config:/config`), not the file. With a single-file mount, editors that
+(`./frigate-camera-wanderer:/config`), not the file. With a single-file mount, editors that
 save by replacing the file (vim, `sed -i` and others) leave the container
 looking at the old version, and edits never arrive.
 
@@ -358,21 +381,26 @@ looking at the old version, and edits never arrive.
 If `10.250.0.0/24` is taken on your host, pick another private /24 and change
 it in four places:
 
-1. `vip_network` in `config/frigate-camera-wanderer.yaml`, and every VIP.
+1. `vip_network` in `frigate-camera-wanderer.yaml`, and every VIP.
 2. frigate-camera-wanderer's `ipv4_address` in the compose file. Keep it in
    the lower half.
 3. The VIPs in Frigate's config.
-4. `camnet` itself, recreated with the new subnet:
+4. `camnet` itself, recreated with the new subnet. `--ip-range` is the lower
+   half of the subnet:
 
 ```sh
-docker compose down               # in Frigate's directory (and here, for option A)
+docker compose down               # in Frigate's directory (and in the clone, if it's its own stack)
 docker network rm camnet
-CAMNET_SUBNET=10.251.0.0/24 scripts/create-camnet.sh
-docker compose up -d              # here for option A, then in Frigate's directory
+docker network create --driver bridge --internal \
+  --subnet 10.251.0.0/24 --ip-range 10.251.0.0/25 \
+  --opt com.docker.network.bridge.inhibit_ipv4=true \
+  camnet
+docker compose up -d              # in the clone first, if it's its own stack, then in Frigate's directory
 ```
 
-`CAMNET_IP_RANGE` overrides the container range, which defaults to the lower
-half of the subnet. A different network name can be passed as the first
+With a clone, `CAMNET_SUBNET=10.251.0.0/24 scripts/create-camnet.sh` does the
+same. `CAMNET_IP_RANGE` overrides the container range, which defaults to the
+lower half of the subnet. A different network name can be passed as the first
 argument, or as `CAMNET_NAME`. If you change the name, change it in the
 compose files too.
 
@@ -422,7 +450,7 @@ frigate-camera-wanderer. Check, in order:
 
 1. Frigate is on `camnet`:
    `docker inspect frigate --format '{{json .NetworkSettings.Networks}}'`
-   should list `camnet`. If not, see [setup step 5](#5-attach-frigate-to-camnet).
+   should list `camnet`. If not, see [setup step 3](#3-add-it-to-frigates-compose-file).
 2. frigate-camera-wanderer is running: `docker compose ps`.
 3. The VIP is in `.128`-`.254`, and no container holds the same address:
    `docker network inspect camnet`.
@@ -441,13 +469,14 @@ camera may not answer RTSP `OPTIONS` without logging in; try
 attached to `camnet`, or `vip_network` doesn't match `camnet`'s subnet. Compare
 with `docker network inspect camnet`.
 
-**`network camnet declared as external, but could not be found`.** Run
-`scripts/create-camnet.sh`, then start the stack again.
+**`network camnet declared as external, but could not be found`.** Create it
+as in [setup step 2](#2-create-the-camnet-network), then start the stack
+again.
 
-**Config edits don't take effect.** Check that the compose file mounts
-`./config:/config` (the directory) and that you're editing
-`config/frigate-camera-wanderer.yaml`. Then look for `config reload failed` in the
-log.
+**Config edits don't take effect.** Check that the compose file mounts the
+config **directory** at `/config` (not the file), and that you're editing
+`frigate-camera-wanderer.yaml` inside that directory. Then look for
+`config reload failed` in the log.
 
 **The camera moved but Frigate takes a long time to follow.** That's
 `healthy_interval`: the current address is only re-checked that often. Lower
