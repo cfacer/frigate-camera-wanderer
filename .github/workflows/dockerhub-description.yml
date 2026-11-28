@@ -1,0 +1,35 @@
+# Keeps the Docker Hub repository page in sync with docs/dockerhub.md.
+#
+# Runs when that file (or this workflow) changes on main, or by hand from the
+# Actions tab. The short description comes from the GitHub repo description.
+#
+# Needs: repository variable DOCKERHUB_USERNAME and secret
+# DOCKERHUB_DESCRIPTION_TOKEN, a Docker Hub access token with
+# Read, Write, Delete scope (Docker Hub requires that to edit the page).
+# It's kept separate from DOCKERHUB_TOKEN so the token used for every image
+# push needs only Read & Write.
+name: Docker Hub description
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - docs/dockerhub.md
+      - .github/workflows/dockerhub-description.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: peter-evans/dockerhub-description@v5
+        with:
+          username: ${{ vars.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_DESCRIPTION_TOKEN }}
+          repository: ${{ vars.DOCKERHUB_USERNAME }}/frigate-camera-wanderer
+          short-description: ${{ github.event.repository.description }}
+          readme-filepath: ./docs/dockerhub.md

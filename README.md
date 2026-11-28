@@ -1,5 +1,10 @@
 # frigate-camera-wanderer
 
+[![CI](https://github.com/cfacer/frigate-camera-wanderer/actions/workflows/docker.yml/badge.svg)](https://github.com/cfacer/frigate-camera-wanderer/actions/workflows/docker.yml)
+[![Docker Hub version](https://img.shields.io/docker/v/cfacer/frigate-camera-wanderer?sort=semver&label=docker%20hub)](https://hub.docker.com/r/cfacer/frigate-camera-wanderer)
+[![Docker pulls](https://img.shields.io/docker/pulls/cfacer/frigate-camera-wanderer)](https://hub.docker.com/r/cfacer/frigate-camera-wanderer)
+[![License: MIT](https://img.shields.io/github/license/cfacer/frigate-camera-wanderer)](LICENSE)
+
 Stable virtual IPs for [Frigate](https://frigate.video) cameras that move
 between networks.
 
