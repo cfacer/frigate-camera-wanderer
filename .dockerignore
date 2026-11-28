@@ -2,5 +2,5 @@
 .venv
 tests
 e2e
-config.yml
+config/
 **/__pycache__
